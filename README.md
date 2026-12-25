@@ -44,3 +44,9 @@ For development with hot reload:
 ```powershell
 npm run dev
 ```
+
+//from claude
+node upgrade-aegissec.mjs
+npm install
+npm run build
+npm start
