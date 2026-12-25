@@ -45,8 +45,10 @@ For development with hot reload:
 npm run dev
 ```
 
-//from claude
+From claude
+```powershell
 node upgrade-aegissec.mjs
 npm install
 npm run build
 npm start
+```
