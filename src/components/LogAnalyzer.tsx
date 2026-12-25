@@ -8,13 +8,14 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { FileSearch, Trash2, Upload } from 'lucide-react';
+import { Copy, Download, FileSearch, Trash2, Upload } from 'lucide-react';
 import type { Severity } from '../types';
 import { SAMPLE_LOGS } from '../data/mockData';
 import { analyzeLogs } from '../utils/logAnalyzer';
+import { copyToClipboard, downloadFile, toCsv } from '../utils/exportUtils';
 import { SeverityBadge } from './SeverityBadge';
 
-export function LogAnalyzer({ isDark }: { isDark: boolean }) {
+export function LogAnalyzer({ isDark, onNotify }: { isDark: boolean; onNotify: (msg: string) => void }) {
   const [rawLog, setRawLog] = useState(SAMPLE_LOGS.mixed);
   const [severityFilter, setSeverityFilter] = useState<Severity | 'all'>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
@@ -114,13 +115,13 @@ export function LogAnalyzer({ isDark }: { isDark: boolean }) {
       {/* Summary Row */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
         {[
-          { label: 'Lines Parsed', value: result.totalLines, color: 'text-[var(--text-primary)]' },
-          { label: 'Critical', value: result.severityCounts.critical, color: 'text-rose-500' },
-          { label: 'High', value: result.severityCounts.high, color: 'text-orange-500' },
-          { label: 'Medium', value: result.severityCounts.medium, color: 'text-amber-500' },
-          { label: 'Low', value: result.severityCounts.low, color: 'text-emerald-500' },
+          { label: 'Lines Parsed', value: result.totalLines, color: 'text-[var(--text-primary)]', span: 'col-span-2 sm:col-span-1' },
+          { label: 'Critical', value: result.severityCounts.critical, color: 'text-rose-500', span: '' },
+          { label: 'High', value: result.severityCounts.high, color: 'text-orange-500', span: '' },
+          { label: 'Medium', value: result.severityCounts.medium, color: 'text-amber-500', span: '' },
+          { label: 'Low', value: result.severityCounts.low, color: 'text-emerald-500', span: '' },
         ].map((s) => (
-          <div key={s.label} className="surface-card p-4">
+          <div key={s.label} className={`surface-card p-4 ${s.span}`}>
             <p className="text-xs text-[var(--text-secondary)]">{s.label}</p>
             <p className={`mt-1 text-2xl font-bold tabular-nums ${s.color}`}>{s.value}</p>
           </div>
@@ -162,7 +163,24 @@ export function LogAnalyzer({ isDark }: { isDark: boolean }) {
         </div>
 
         <div className="surface-card p-5">
-          <h2 className="mb-3 text-sm font-semibold text-[var(--text-primary)]">Top Flagged Source IPs</h2>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">Top Flagged Source IPs</h2>
+            {result.topIps.length > 0 && (
+              <button
+                onClick={async () => {
+                  const rules = result.topIps
+                    .map((i) => `sudo ufw deny from ${i.ip} to any`)
+                    .join('\n');
+                  await copyToClipboard(rules);
+                  onNotify(`Copied ${result.topIps.length} UFW block rules`);
+                }}
+                className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] px-2 py-1 text-[10px] font-semibold text-sky-500 hover:border-sky-500/40"
+              >
+                <Copy className="h-3 w-3" />
+                UFW Rules
+              </button>
+            )}
+          </div>
           {result.topIps.length === 0 ? (
             <p className="py-12 text-center text-xs text-[var(--text-muted)]">No flagged IP addresses.</p>
           ) : (
@@ -214,6 +232,28 @@ export function LogAnalyzer({ isDark }: { isDark: boolean }) {
                 </option>
               ))}
             </select>
+            <button
+              onClick={() => {
+                const csv = toCsv(
+                  filteredFindings.map((f) => ({
+                    line: f.lineNumber,
+                    timestamp: f.timestamp,
+                    severity: f.severity,
+                    category: f.category,
+                    sourceIp: f.sourceIp,
+                    message: f.message,
+                    recommendation: f.recommendation,
+                  }))
+                );
+                downloadFile(csv, `aegissec-log-findings-${Date.now()}.csv`, 'text/csv;charset=utf-8');
+                onNotify('Log findings exported as CSV');
+              }}
+              disabled={filteredFindings.length === 0}
+              className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:border-sky-500/40 disabled:opacity-50"
+            >
+              <Download className="h-3 w-3" />
+              CSV
+            </button>
           </div>
         </div>
 

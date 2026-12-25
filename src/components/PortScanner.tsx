@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Download, Info, Play, Radar, Server, ShieldAlert } from 'lucide-react';
 import type { PortScanResult, Severity } from '../types';
 import { PORT_LAB_PROFILES } from '../data/mockData';
+import { downloadFile, toCsv } from '../utils/exportUtils';
 import { SeverityBadge } from './SeverityBadge';
 
 const PORT_GUIDANCE: Record<number, { risk: Severity; note: string; remediation: string }> = {
@@ -27,7 +28,7 @@ const PRESET_PORTS = [
   { label: 'Legacy High-Risk', value: '21,22,23,80,139,445,3389,5900' },
 ];
 
-export function PortScanner() {
+export function PortScanner({ onNotify }: { onNotify: (msg: string) => void }) {
   const [mode, setMode] = useState<'lab' | 'live'>('lab');
   const [selectedProfileId, setSelectedProfileId] = useState(PORT_LAB_PROFILES[1].id);
   const [liveHost, setLiveHost] = useState('127.0.0.1');
@@ -104,15 +105,29 @@ export function PortScanner() {
   };
 
   const exportJson = () => {
-    const blob = new Blob([JSON.stringify({ target: lastScannedTarget, mode, results }, null, 2)], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `aegissec-portscan-${Date.now()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadFile(
+      JSON.stringify({ target: lastScannedTarget, mode, results }, null, 2),
+      `aegissec-portscan-${Date.now()}.json`,
+      'application/json'
+    );
+    onNotify('Port scan exported as JSON');
+  };
+
+  const exportCsv = () => {
+    const csv = toCsv(
+      results.map((r) => ({
+        target: lastScannedTarget,
+        port: r.port,
+        status: r.status,
+        service: r.service,
+        risk: r.risk,
+        latencyMs: r.latencyMs,
+        note: r.note,
+        remediation: r.remediation,
+      }))
+    );
+    downloadFile(csv, `aegissec-portscan-${Date.now()}.csv`, 'text/csv;charset=utf-8');
+    onNotify('Port scan exported as CSV');
   };
 
   const filtered = results.filter((r) => statusFilter === 'all' || r.status === statusFilter);
@@ -262,7 +277,15 @@ export function PortScanner() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" />
-              Export JSON
+              JSON
+            </button>
+            <button
+              onClick={exportCsv}
+              disabled={results.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              CSV
             </button>
           </div>
           <span className="font-mono-code text-xs text-[var(--text-muted)]">
@@ -318,7 +341,37 @@ export function PortScanner() {
             ))}
           </div>
         </div>
-        <div className="overflow-x-auto">
+        {/* Mobile Stacked Cards */}
+        <div className="divide-y divide-[var(--border-subtle)] md:hidden">
+          {filtered.map((r) => (
+            <div key={r.port} className="space-y-1.5 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono-code text-sm font-bold text-[var(--text-primary)]">
+                  {r.port}/tcp · {r.service}
+                </span>
+                <span
+                  className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                    r.status === 'open'
+                      ? 'bg-emerald-500/15 text-emerald-500'
+                      : r.status === 'filtered'
+                        ? 'bg-amber-500/15 text-amber-500'
+                        : 'bg-slate-500/15 text-[var(--text-muted)]'
+                  }`}
+                >
+                  {r.status}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <SeverityBadge severity={r.risk} />
+                <span className="font-mono-code text-[11px] text-[var(--text-muted)]">{r.latencyMs} ms</span>
+              </div>
+              <p className="text-xs text-[var(--text-primary)]">{r.note}</p>
+              <p className="text-[11px] text-[var(--text-muted)]">{r.remediation}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
               <tr>

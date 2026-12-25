@@ -1,5 +1,6 @@
 import http from 'node:http';
 import net from 'node:net';
+import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,11 +49,21 @@ const MIME_TYPES = {
   '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.woff2': 'font/woff2',
   '.ico': 'image/x-icon',
+};
+
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'",
 };
 
 function scanPort(host, port, timeoutMs = 450) {
@@ -91,6 +102,7 @@ function scanPort(host, port, timeoutMs = 450) {
 
 function sendJson(res, status, payload) {
   res.writeHead(status, {
+    ...SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
   });
@@ -101,9 +113,22 @@ function handleApi(req, res, url) {
   if (url.pathname === '/api/health') {
     sendJson(res, 200, {
       ok: true,
+      version: '2.0.0',
       mode: 'live-loopback',
       service: 'aegissec-local-scanner',
       allowedHosts: Array.from(ALLOWED_LOOPBACK_HOSTS),
+    });
+    return true;
+  }
+
+  if (url.pathname === '/api/system') {
+    sendJson(res, 200, {
+      nodeVersion: process.version,
+      platform: os.platform(),
+      arch: os.arch(),
+      uptimeSeconds: Math.round(process.uptime()),
+      boundHost: '127.0.0.1',
+      port: PORT,
     });
     return true;
   }
@@ -112,12 +137,14 @@ function handleApi(req, res, url) {
     const rawHost = (url.searchParams.get('host') || '127.0.0.1').trim().toLowerCase();
     if (!ALLOWED_LOOPBACK_HOSTS.has(rawHost)) {
       sendJson(res, 403, {
-        error: 'Live TCP scanning is strictly restricted to loopback hosts (127.0.0.1, localhost, ::1) for safety and authorization.',
+        error:
+          'Live TCP scanning is strictly restricted to loopback hosts (127.0.0.1, localhost, ::1) for safety and authorization.',
       });
       return true;
     }
 
-    const portsParam = url.searchParams.get('ports') || '22,80,443,3000,3306,4173,5173,5432,6379,8080';
+    const portsParam =
+      url.searchParams.get('ports') || '22,80,443,3000,3306,4173,5173,5432,6379,8080';
     const parsedPorts = Array.from(
       new Set(
         portsParam
@@ -166,7 +193,7 @@ function serveStatic(req, res, url) {
   let filePath = path.join(DIST_DIR, safePath);
 
   if (!filePath.startsWith(DIST_DIR)) {
-    res.writeHead(403);
+    res.writeHead(403, SECURITY_HEADERS);
     res.end('Forbidden');
     return;
   }
@@ -176,13 +203,14 @@ function serveStatic(req, res, url) {
   }
 
   if (!fs.existsSync(filePath)) {
-    res.writeHead(404);
+    res.writeHead(404, SECURITY_HEADERS);
     res.end('Build not found. Run npm run build first.');
     return;
   }
 
   const ext = path.extname(filePath).toLowerCase();
   res.writeHead(200, {
+    ...SECURITY_HEADERS,
     'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
   });
   fs.createReadStream(filePath).pipe(res);
@@ -199,6 +227,6 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`AegisSec server listening on http://127.0.0.1:${PORT}`);
+  console.log(`AegisSec v2.0 server listening on http://127.0.0.1:${PORT}`);
   console.log('Safe loopback TCP scan API enabled at /api/scan (127.0.0.1 / localhost / ::1 only).');
 });

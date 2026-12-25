@@ -40,6 +40,8 @@ body,
 #root {
   height: 100%;
   margin: 0;
+  /* Prevent mobile pull-to-refresh layout jump & enable smooth touch scrolling */
+  overscroll-behavior-y: none;
 }
 
 body {
@@ -47,6 +49,7 @@ body {
   color: var(--text-primary);
   font-family: var(--font-sans);
   overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* Custom sleek scrollbars */
@@ -82,6 +85,21 @@ body {
 
 .font-mono-code {
   font-family: var(--font-mono);
+}
+
+/* Better touch targets on phones & tablets */
+@media (max-width: 640px) {
+  button,
+  select,
+  input[type='text'],
+  input[type='password'],
+  input[type='url'] {
+    min-height: 38px;
+  }
+}
+
+.safe-pb {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
 @keyframes pulse-dot {
